@@ -42,7 +42,11 @@ const EXAM_PASSES = [['passe 1 · comprendre', 'Relis le cours et refais 1-2 exo
 // the campaign days (trip days don't count); which pass a day belongs to
 function examDays(S, examIso) {
   const ex = fromIso(examIso), out = [];
-  for (let d = addDays(ex, -EXAM_CAMPAIGN); d < ex; d = addDays(d, 1)) if (!tripOn(S, iso(d))) out.push(iso(d));
+  // an exam during the semester is revised from the Monday the exam mode starts (about two weeks before):
+  // the three passes fit in that time, the first one included
+  let from = addDays(ex, -EXAM_CAMPAIGN);
+  if (coursesOnFor(S, mondayOf(ex))) { from = mondayOf(addDays(ex, -14)); if (from < addDays(ex, -14)) from = addDays(from, 7); }
+  for (let d = from; d < ex; d = addDays(d, 1)) if (!tripOn(S, iso(d))) out.push(iso(d));
   return out;
 }
 function examPass(S, examIso, date) {
@@ -754,7 +758,8 @@ function generate(S0, weekStart, now) {
         mk.sort((a, b) => ((carryLeft[b] || 0) > 0) - ((carryLeft[a] || 0) > 0) || (mustLeft[b] - (lastByDay[s.d] === b ? 1e4 : 0)) - (mustLeft[a] - (lastByDay[s.d] === a ? 1e4 : 0)));
         pick = mk[0]; kind = 'serie';
       } else {
-        const rk = Object.keys(revLeft).filter(k => revLeft[k] >= 15 && subjOf(S, k));
+        // no revision for an exam on the day of it or after it
+        const rk = Object.keys(revLeft).filter(k => revLeft[k] >= 15 && subjOf(S, k) && !(subjOf(S, k).exam && fromIso(subjOf(S, k).exam) <= s.date));
         if (rk.length) {
           const pc = prevCourse(s);
           if (pc && rk.includes(pc.subj) && S.mode !== 'exam' && lastByDay[s.d] !== pc.subj) pick = pc.subj;
