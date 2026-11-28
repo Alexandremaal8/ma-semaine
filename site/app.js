@@ -253,6 +253,7 @@ function editProject(id) {
     ${F.select('subj', 'Matière', subjOpts(), p.subj)}
     ${F.date('from', 'Début', p.from, '')}${F.date('to', 'À rendre le', p.to, '')}
     ${F.date('main', 'Le vrai projet commence le (après les tutoriels, facultatif)', p.main || '', 'full')}
+    ${F.date('soloFrom', 'Seulement les séances fixes jusqu’au (ex. pendant un examen, facultatif)', p.soloFrom || '', 'full')}
     ${F.num('hours', 'Heures de travail en tout (environ)', p.hours, 'min="1" max="200" step="1"', 'full')}
   </div>
   ${p.id ? `<div class="sec-t" style="margin:16px 0 6px">Séances en binôme<button type="button" data-act="editSession" data-v="${esc(p.id)}" data-i="-1">+ Séance</button></div><div class="group">${sess || '<div class="empty">Ajoute vos créneaux communs : ils sont bloqués dans ton planning et comptent dans les heures du projet.</div>'}</div>` : ''}
@@ -260,7 +261,7 @@ function editProject(id) {
     const others = (state.projects || []).filter(x => x.id !== p.id);
     if (isDel(btn)) { state.projects = others; return done(); }
     if (!fd.from || !fd.to || fd.to < fd.from) { toast('Choisis un début et une date de rendu après le début'); return false; }
-    const obj = { id: p.id || uid(), subj: fd.subj, title: String(fd.title || '').trim() || 'Projet', from: fd.from, to: fd.to, main: fd.main && fd.main > fd.from && fd.main < fd.to ? fd.main : undefined, hours: Math.max(1, +fd.hours || 10), group: true, sessions: p.sessions || [] };
+    const obj = { id: p.id || uid(), subj: fd.subj, title: String(fd.title || '').trim() || 'Projet', from: fd.from, to: fd.to, main: fd.main && fd.main > fd.from && fd.main < fd.to ? fd.main : undefined, soloFrom: fd.soloFrom && fd.soloFrom > fd.from ? fd.soloFrom : undefined, hours: Math.max(1, +fd.hours || 10), group: true, sessions: p.sessions || [] };
     state.projects = others.concat([obj]);
     const isNew = !p.id; done(); if (isNew) setTimeout(() => editProject(obj.id), 400); return true;
   });

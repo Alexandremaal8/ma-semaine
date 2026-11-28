@@ -141,7 +141,7 @@ function defaultState() {
   const C = (day, s, e, subj, type, room) => ({ id: uid(), day, start: s, end: e, subj, type, room: room || '' });
   const R = (day, s, e, title, kind, subj) => ({ id: uid(), day, start: s, end: e, title, kind: kind || 'other', subj: subj || '' });
   return {
-    v: 13, semEnd: '2026-12-18', semStart: '2026-09-14', blOrder: 'auto', mode: 'normal', coursesOn: true, since: Date.now(),
+    v: 14, semEnd: '2026-12-18', semStart: '2026-09-14', blOrder: 'auto', mode: 'normal', coursesOn: true, since: Date.now(),
     wake: 390, sleep: 1380, wakeWE: 510, sleepSat: 1440,
     subjects: [
       { id: 'ana', name: 'Analyse I', color: '#C2410C', prio: 3, exam: '', serie: 180, corr: 30 },
@@ -252,6 +252,14 @@ function normalize(s) {
     // v12 → v13: Mini-projet 2 has a tutorial phase; the real project starts 25 Nov
     for (const p of out.projects || []) if (/mini-?projet\s*2/i.test(p.title) && !p.main) p.main = '2026-11-25';
   }
+  if ((old.v || 0) < 14) {
+    // v13 → v14: during the prog exam, Mini-projet 2 only on Fridays 13:00–19:30; the rest after the exam (12 Dec)
+    for (const p of out.projects || []) if (/mini-?projet\s*2/i.test(p.title)) {
+      p.sessions = (p.sessions || []).filter(ss => !(ss.weekly && dow(fromIso(ss.date)) === 4));
+      p.sessions.push({ date: '2026-12-04', start: 780, end: 1170, weekly: true, place: '' });
+      p.soloFrom = '2026-12-13';
+    }
+  }
   out.modes = Object.assign({}, clone(MODE_DEFAULTS), out.modes || {});
   for (const k of MODE_ORDER) out.modes[k] = Object.assign({}, MODE_DEFAULTS[k], out.modes[k] || {});
   if (!MODE_ORDER.includes(out.mode)) out.mode = 'normal';
@@ -267,7 +275,7 @@ function normalize(s) {
   const cutoff = iso(addDays(mondayOf(new Date()), -7 * 20));
   for (const k of ['done', 'frozen', 'weekModes', 'autoModes', 'serieDone', 'rolled', 'asked', 'serieEst', 'serieAi', 'serieProg', 'corrMan'])
     if (out[k] && typeof out[k] === 'object') for (const wk of Object.keys(out[k])) if (/^\d{4}-\d{2}-\d{2}$/.test(wk) && wk < cutoff) delete out[k][wk];
-  out.v = 13;
+  out.v = 14;
   return out;
 }
 
@@ -379,7 +387,13 @@ function layoutDay(S, m, weekStart, d) {
   for (const p of S.projects || []) for (const ss of p.sessions || []) {
     if (!ss.date || !(ss.end > ss.start)) continue;
     const on = ss.date === dIso || (ss.weekly && dIso > ss.date && dIso <= p.to && dow(fromIso(ss.date)) === d);
-    if (on && free(ss.start, ss.end)) ev.push({ kind: 'fixed', start: ss.start, end: ss.end, title: p.title + ' · en binôme', subj: p.subj, fsub: (subjOf(S, p.subj) || {}).name + (ss.place ? ' · ' + ss.place : ' · avec ton binôme'), pid: p.id });
+    if (!on) continue;
+    // a long session goes around the courses that day (it fills the time between them)
+    const busy = ev.filter(e => e.end > ss.start && e.start < ss.end && e.kind !== 'stretch').sort((a, b) => a.start - b.start);
+    let t = ss.start; const parts = [];
+    for (const b of busy) { if (b.start - t >= 30) parts.push([t, b.start]); t = Math.max(t, b.end); }
+    if (ss.end - t >= 30) parts.push([t, ss.end]);
+    for (const [a, b] of parts) ev.push({ kind: 'fixed', start: a, end: b, title: p.title + (p.group === false ? '' : ' · en binôme'), subj: p.subj, fsub: (subjOf(S, p.subj) || {}).name + (ss.place ? ' · ' + ss.place : p.group === false ? '' : ' · avec ton binôme'), pid: p.id });
   }
   // sport and chores happen at home: never while you are on campus or on the way
   const leaveAt = courses.length ? firstC - COMMUTE - 5 : null;
@@ -627,10 +641,11 @@ function generate(S0, weekStart, now) {
     // progressive: the hours left are shared over the weeks left, a light share during the tutorial phase
     // (before p.main) and the full share once the real project starts
     const weeksLeft = Math.max(1, Math.round((mondayOf(pt) - weekStart) / (7 * 864e5)) + 1);
-    const wOf = ws => p.main && addDays(ws, 7) <= fromIso(p.main) ? .35 : 1;
+    // p.soloFrom: until that day, only the fixed sessions (e.g. Fridays during the exam); the rest of the hours after
+    const wOf = ws => p.soloFrom && addDays(ws, 7) <= fromIso(p.soloFrom) ? 0 : p.main && addDays(ws, 7) <= fromIso(p.main) ? .35 : 1;
     let wSum = 0; for (let i = 0; i < weeksLeft; i++) wSum += wOf(addDays(weekStart, 7 * i));
     let meet = 0; for (const x of days) for (const e of x.ev) if (e.pid === p.id) meet += e.end - e.start;
-    const solo = Math.max(0, Math.round(Math.max(0, p.hours * 60 - prev) * wOf(weekStart) / wSum - meet));
+    const solo = wSum ? Math.max(0, Math.round(Math.max(0, p.hours * 60 - prev) * wOf(weekStart) / wSum - meet)) : 0;
     return { pf, pt, we, solo, left: Math.max(0, solo - soloNow) };
   };
   const projExtra = S.mode === 'recup' ? 0 : Math.min(600, (S.projects || []).reduce((a, p) => { const n = projNeed(p); return a + (n ? n.solo : 0); }, 0));
@@ -823,7 +838,7 @@ function generate(S0, weekStart, now) {
     const roomForProjects = Math.max(0, slots.reduce((a, x) => a + x.len, 0) - mustTotal * 1.15 - 30);
     for (const p of S.projects || []) {
       const n = projNeed(p); if (!n) continue;
-      out['proj:' + p.id] = { task: true, title: p.title, subj: p.subj || null, from: n.pf, date: new Date(Math.min(addDays(n.pt, 1).getTime(), n.we.getTime())), left: Math.min(n.left, roomForProjects), dayCap: 90, used: {} };
+      out['proj:' + p.id] = { task: true, title: p.title, subj: p.subj || null, from: p.soloFrom && fromIso(p.soloFrom) > n.pf ? fromIso(p.soloFrom) : n.pf, date: new Date(Math.min(addDays(n.pt, 1).getTime(), n.we.getTime())), left: Math.min(n.left, roomForProjects), dayCap: 90, used: {} };
     }
     return Object.keys(out).length ? out : null;
   };

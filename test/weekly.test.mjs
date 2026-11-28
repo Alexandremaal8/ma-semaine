@@ -26,7 +26,7 @@ console.log('weekly OK');
   const S2 = L.normalize(JSON.parse(JSON.stringify(old))); S2.since = new Date(2026, 10, 1).getTime();
   assert.equal(S2.subjects.find(x => x.id === 'prog').exam, '2026-12-12', 'v11: the real prog exam of 12 Dec');
   assert.deepEqual(S2.projects.map(p => [p.title, p.from, p.to]), [['Mini-projet 2', '2026-11-09', '2026-12-17']]);
-  S2.projects[0].sessions = [{ date: '2026-11-27', start: 975, end: 1080, weekly: true }];
+  S2.projects[0].sessions = [{ date: '2026-11-27', start: 975, end: 1080, weekly: true }]; delete S2.projects[0].soloFrom;
   let total = 0;
   for (const w of [new Date(2026, 10, 23), new Date(2026, 10, 30), new Date(2026, 11, 7), new Date(2026, 11, 14), new Date(2026, 11, 21)]) {
     const ws2 = L.mondayOf(w), key = L.iso(ws2);
@@ -367,4 +367,19 @@ console.log('focus OK');
   const g2 = L.generate(S, ws, new Date(2026, 10, 28, 8, 39));
   assert.equal(g2.flatMap(x => x.ev.filter(e => e.corr && e.subj === 'phy' && e.state === 'todo')).length, 0, 'not planned again on Saturday');
   console.log('frozen correction ticked OK');
+}
+{
+  // Mini-projet 2 during the prog exam: Fridays 13:00–19:30 only, revision the rest, the project after the exam
+  const S = L.normalize({ ...L.defaultState(), v: 13, projects: [{ id: 'p1', subj: 'prog', title: 'Mini-projet 2', from: '2026-11-09', main: '2026-11-25', to: '2026-12-17', hours: 20, group: true, sessions: [] }] });
+  S.since = new Date(2026, 10, 9).getTime();
+  for (const d of [30, 37]) {
+    const ws = L.mondayOf(new Date(2026, 10, d)), g = L.generate(S, ws, ws);
+    for (const x of g) for (const e of x.ev) if (/Mini-projet/.test(e.title)) {
+      assert.ok(x.d === 4 && e.start >= 780 && e.end <= 1170 || x.date >= new Date(2026, 11, 13), 'Mini-projet only on Fridays 13:00–19:30 before the exam: ' + L.iso(x.date) + ' ' + L.fmt(e.start));
+    }
+    assert.ok(g[4].ev.filter(e => /Mini-projet/.test(e.title)).reduce((a, e) => a + e.end - e.start, 0) >= 300, 'most of Friday afternoon');
+    const rev = g.reduce((a, x) => a + x.ev.filter(e => e.subj === 'prog' && e.kind === 'study' && /Examen du|Annales|Révision|Refaire/.test(e.title)).reduce((b, e) => b + e.end - e.start, 0), 0);
+    assert.ok(rev >= 300, 'real revision for the prog exam: ' + rev);
+  }
+  console.log('Fridays for the project, revision for the exam OK');
 }
