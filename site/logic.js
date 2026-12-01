@@ -717,8 +717,12 @@ function generate(S0, weekStart, now) {
   const prevCourse = (s) => days[s.d].courses.find(c => c.end <= s.start && c.end >= s.start - 60 && c.type === 'Cours');
 
   // assignment helper: fills slots in order from the given budgets (must first, then revision)
+  // an exam during the semester within two weeks: every day until it gets some revision for it
+  // (the day's last free block, at least), not only the days the séries leave free
+  const soonExam = d => S.subjects.filter(su => su.exam && coursesOnFor(S, mondayOf(fromIso(su.exam))) && fromIso(su.exam) > d && (fromIso(su.exam) - d) / 864e5 <= 14 && su.examReady !== su.exam).map(su => su.id);
   function assignInto(list, mustLeft, carryLeft, revLeft, corrLeft, bl, prep) {
-    const lastByDay = {}; const cnt = {};
+    const lastByDay = {}; const cnt = {}; const revDay = {}, lastSlot = {};
+    list.forEach((x, j) => { if (x.len >= 30) lastSlot[x.d] = j; });
     const suffix = []; { let acc = 0; for (let i = list.length - 1; i >= 0; i--) { suffix[i] = acc; acc += list[i].len; } }
     for (let i = 0; i < list.length; i++) {
       const s = list[i];
@@ -762,6 +766,8 @@ function generate(S0, weekStart, now) {
       // a subject's correction check only comes once its série is fully placed
       const serieLeft = k => mustLeft[k] - (corrLeft[k] || 0);
       const mk = Object.keys(mustLeft).filter(k => mustLeft[k] >= 15 && subjOf(S, k));
+      const dx = lastSlot[s.d] === i ? soonExam(s.date).find(k => !revDay[s.d + k] && (revLeft[k] || 0) >= 15) : null;
+      if (dx) { pick = dx; kind = 'rev'; } else {
       const ck = mk.filter(k => serieLeft(k) < 15 && (corrLeft[k] || 0) >= 15 && (!corrFrom[k] || s.date >= corrFrom[k]));
       const sk = mk.filter(k => serieLeft(k) >= 15);
       if (ck.length) {
@@ -785,6 +791,8 @@ function generate(S0, weekStart, now) {
           kind = 'rev';
         }
       }
+      }
+      if (pick && kind === 'rev') revDay[s.d + pick] = true;
       if (!pick) { s.kind2 = 'ahead'; continue; }
       // (backlog items without a subject are handled above; nothing else to do here)
       const su = subjOf(S, pick);

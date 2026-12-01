@@ -383,3 +383,15 @@ console.log('focus OK');
   }
   console.log('Fridays for the project, revision for the exam OK');
 }
+{
+  // exam during the semester in less than two weeks: revision every day until it
+  const S = L.normalize({ ...L.defaultState(), v: 13, projects: [{ id: 'p1', subj: 'prog', title: 'Mini-projet 2', from: '2026-11-09', main: '2026-11-25', to: '2026-12-17', hours: 20, group: true, sessions: [] }] });
+  S.since = new Date(2026, 10, 9).getTime();
+  for (const now of [new Date(2026, 11, 1, 12), new Date(2026, 11, 7, 8)]) {
+    const g = L.generate(S, L.mondayOf(now), now);
+    for (const x of g) if (x.date >= new Date(now.getFullYear(), now.getMonth(), now.getDate()) && x.date < new Date(2026, 11, 12))
+      assert.ok(x.ev.some(e => e.subj === 'prog' && e.kind === 'study' && /Examen du/.test(e.title) && e.state !== 'missed'), 'prog revision on ' + L.iso(x.date));
+    assert.equal(g.meta.mustLeftAfter, 0, 'séries still fit');
+  }
+  console.log('revision every day before the exam OK');
+}
