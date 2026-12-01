@@ -1488,7 +1488,7 @@ function foSwapSlot(fb, wk) {
 }
 function foPause() { const r = foRun(); if (!r) return; if (r.pauseAt) { r.paused += Date.now() - r.pauseAt; r.pauseAt = null; } else r.pauseAt = Date.now(); save(); foPaint(); }
 // end: finished → the block is ticked with the real time; not finished → ticked at the share done, the rest gets replanned
-function foStop(finished, after) {
+function foStop(finished, after, fin) {
   const r = foRun(); if (!r) return;
   const ms = foElapsed(r), min = Math.max(1, Math.round(ms / 6e4));
   beginChange();
@@ -1506,7 +1506,7 @@ function foStop(finished, after) {
     } else if (fb && !d[r.id]) {
       const ev = fb.e, plan = ev.end - ev.start;
       revRemember(wk, r.id, finished ? null : Math.min(.95, min / plan)); examRemember(wk, r.id, finished ? null : Math.min(.95, min / plan));
-      d[r.id] = { s: ev.subj, t: ev.title, m: min, d: fb.x.d, a: ev.start, serie: ev.serie, c: !!ev.corr || undefined, fx: !!ev.fixed && !ev.plan, b: ev.bl || undefined, focus: true };
+      d[r.id] = { s: ev.subj, t: ev.title, m: min, d: fb.x.d, a: ev.start, serie: ev.serie, c: !!ev.corr || undefined, fx: !!ev.fixed && !ev.plan, b: ev.bl || undefined, focus: true, fin };
       const rs = realStart(r, fb.x.date); if (rs != null) d[r.id].rs = rs;
       if (!finished) d[r.id].p = Math.max(.05, Math.min(.95, min / plan));
     } else if (!r.id && r.subj) {
@@ -1600,6 +1600,13 @@ function foEndSheet() {
   if (!r.id) { foStop(true); return; }
   const fb = r.wk ? findBlock(r.wk, r.swap ? r.swap.id : r.id) : null, sc = fb && min >= 3 ? serieCtx(fb.e, r.wk) : null;
   if (sc) { serieSheet(sc, { r, min }); return; }
+  // a weekly task (exo à rendre…): finished means nothing more to do on it this week, however long it took
+  const task = fb && (state.weekly || []).find(t => t.title === fb.e.title && t.minutes);
+  if (task) {
+    openSheet('Fin du focus', `<p style="margin:0 0 14px;color:var(--muted)">${esc(r.title)} · ${hm(Math.max(1, min))} de travail${r.plan ? ' sur ' + hm(r.plan) + ' prévues' : ''}.</p>
+      <div class="btns" style="flex-direction:column;align-items:stretch;padding:0"><button type="button" class="btn pri" data-act="foStop" data-v="2">Fini ✓ · plus rien à faire dessus cette semaine</button><button type="button" class="btn" data-act="foStop" data-v="1m">Bloc fini, mais il en reste</button><button type="button" class="btn" data-act="foStop" data-v="0">Pas fini · replanifie le reste</button></div>`);
+    return;
+  }
   openSheet('Fin du focus', `<p style="margin:0 0 14px;color:var(--muted)">${esc(r.title)} · ${hm(Math.max(1, min))} de travail${r.plan ? ' sur ' + hm(r.plan) + ' prévues' : ''}.</p>
     <div class="btns" style="flex-direction:column;align-items:stretch;padding:0"><button type="button" class="btn pri" data-act="foStop" data-v="1">Bloc fini ✓</button><button type="button" class="btn" data-act="foStop" data-v="0">Pas fini · replanifie le reste</button></div>`);
 }
@@ -1731,7 +1738,7 @@ function focusAction(a, v, b) {
       return true; }
     case 'foSerieC': { const sc = serieCtx({ kind: 'study', subj: v, serie: true, title: 'Série' }, b.dataset.w); if (sc) serieSheet(sc, null); return true; }
     case 'foSerie': { const fb = findBlock(b.dataset.w, v), sc = fb && serieCtx(fb.e, b.dataset.w); if (sc) serieSheet(sc, null); return true; }
-    case 'foStop': closeSheet(); setTimeout(() => foStop(v === '1'), 250); return true;
+    case 'foStop': closeSheet(); setTimeout(() => foStop(v !== '0', null, v === '2' ? true : v === '1m' ? false : undefined), 250); return true;
     case 'foCancel': foCancel(); return true;
     case 'foFree': foFreeSheet(); return true;
     case 'foSerieGo': foSerieGoSheet(v); return true;

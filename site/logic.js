@@ -839,8 +839,9 @@ function generate(S0, weekStart, now) {
       if (!t.minutes || t.before == null) continue;
       if (t.subj && !subjOf(S, t.subj)) continue;
       if (t.subj && !coursesOnFor(S, weekStart)) continue;
-      const done = Object.values(doneMapAll).filter(v => v && v.t === t.title).reduce((a, v) => a + (v.m || 0), 0);
-      out['task:' + t.id] = { task: true, title: t.title, subj: t.subj || null, date: addDays(weekStart, +t.before), left: Math.max(0, +t.minutes - done) };
+      const recs = Object.values(doneMapAll).filter(v => v && v.t === t.title), done = recs.reduce((a, v) => a + (v.m || 0), 0);
+      // "fini" at the end of a focus: nothing more this week, even if it went faster than planned
+      out['task:' + t.id] = { task: true, title: t.title, subj: t.subj || null, date: addDays(weekStart, +t.before), left: recs.some(v => v.fin === true || (v.fin === undefined && v.focus && !v.p)) ? 0 : Math.max(0, +t.minutes - done) };
     }
     // a project never takes the time the week's séries need
     const roomForProjects = Math.max(0, slots.reduce((a, x) => a + x.len, 0) - mustTotal * 1.15 - 30);
