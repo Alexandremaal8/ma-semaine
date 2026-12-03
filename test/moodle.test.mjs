@@ -105,6 +105,14 @@ console.log('moodle OK');
   const r2 = await studySeries(env2, 'k1', 2);
   assert.equal(r2.n, 1); assert.equal(r2.heads.length, 1);
   assert.ok(/costaude/.test(r2.heads[0].title) && /exo 3 plus durs/.test(r2.heads[0].body) && /d’habitude/.test(r2.heads[0].body), r2.heads[0].body);
+  { // the analysis lost (link changed, refresh failed…): analysed again, but no second heads-up; nor for an old série
+    const d = JSON.parse(kv.get('mdig:k1')); const keep = d.items[2].est; delete d.items[2].est; d.items[2].file += '?v=2';
+    d.items.push({ course: 5, kind: 'serie', num: 6, title: 'Série 6', nice: 'Série 6', file: 'https://moodle.epfl.ch/webservice/pluginfile.php/1/z.pdf', mime: 'application/pdf', time: Date.now() - 21 * 864e5 });
+    kv.set('mdig:k1', JSON.stringify(d));
+    const r3 = await studySeries(env2, 'k1', 3);
+    assert.equal(r3.heads.length, 0, 'once per série, only when it just came out');
+    const d2 = JSON.parse(kv.get('mdig:k1')); d2.items.pop(); d2.items[2].est = keep; kv.set('mdig:k1', JSON.stringify(d2));
+  }
   const saved = JSON.parse(kv.get('mdig:k1')).items[2].est;
   assert.ok(saved.per.reduce((a, b) => a + b, 0) >= 225 && saved.hard.length === 1 && saved.level === 'heavy', 'per rescaled, impossible exo numbers dropped');
   // AICC style: sheets just called "Exercise", one per weekly section

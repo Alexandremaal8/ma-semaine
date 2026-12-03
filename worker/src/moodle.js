@@ -243,6 +243,9 @@ export async function studySeries(env, k, max = 2) {
   if (!cfg || !cfg.token || !dig || !env.AI) return { n: 0, heads: [] };
   const todo = (dig.items || []).filter(i => i.kind === 'serie' && i.file && /pdf/i.test((i.mime || '') + i.file) && !i.est && i.time > Date.now() - 35 * 864e5).sort((a, b) => b.time - a.time).slice(0, max);
   const heads = [];
+  // a heads-up only once per série, and only when it has just come out
+  const seen = new Set((await env.KV.get('mhead:' + k, 'json')) || []), sKey = i => i.course + '|' + (i.nice || i.title);
+  let seenChanged = false;
   for (const it of todo) {
     const c = (dig.courses || []).find(x => x.id === it.course);
     try { it.est = await estimateSerie(env, cfg.token, it, c ? c.name : '') || { err: 'indisponible', at: Date.now() }; } catch (e) { it.est = { err: String(e.message || e).slice(0, 80), at: Date.now() }; }
@@ -250,9 +253,12 @@ export async function studySeries(env, k, max = 2) {
     const es = it.est; if (!es || !es.minutes) continue;
     const prev = (dig.items || []).filter(x => x !== it && x.course === it.course && x.kind === 'serie' && x.est && x.est.minutes).map(x => x.est.minutes);
     const avg = prev.length >= 2 ? prev.reduce((a, b) => a + b, 0) / prev.length : null;
-    if (es.level === 'heavy' || (avg && es.minutes >= avg * 1.3) || es.minutes >= 270) heads.push({ title: 'Série costaude · ' + (c ? c.short || c.name : ''), body: `${it.nice || it.title} : ≈ ${Math.floor(es.minutes / 60)}h${String(es.minutes % 60).padStart(2, '0')}${avg ? ' (d’habitude ≈ ' + Math.round(avg / 60 * 10) / 10 + ' h)' : ''}${es.hard && es.hard.length ? ', exo ' + es.hard.join(' et ') + ' plus durs' : ''}. ${es.tip || 'Commence tôt, l’app lui donne plus de temps.'}`.slice(0, 230), tag: 'serie-' + it.course + '-' + (it.num || '') });
+    const fresh = it.time > Date.now() - 4 * 864e5 && !seen.has(sKey(it));
+    seen.add(sKey(it)); seenChanged = true;
+    if (fresh && (es.level === 'heavy' || (avg && es.minutes >= avg * 1.3) || es.minutes >= 270)) heads.push({ title: 'Série costaude · ' + (c ? c.short || c.name : ''), body: `${it.nice || it.title} : ≈ ${Math.floor(es.minutes / 60)}h${String(es.minutes % 60).padStart(2, '0')}${avg ? ' (d’habitude ≈ ' + Math.round(avg / 60 * 10) / 10 + ' h)' : ''}${es.hard && es.hard.length ? ', exo ' + es.hard.join(' et ') + ' plus durs' : ''}. ${es.tip || 'Commence tôt, l’app lui donne plus de temps.'}`.slice(0, 230), tag: 'serie-' + it.course + '-' + (it.num || '') });
   }
   if (todo.length) await env.KV.put('mdig:' + k, JSON.stringify(dig));
+  if (seenChanged) await env.KV.put('mhead:' + k, JSON.stringify([...seen].slice(-200)));
   return { n: todo.length, heads };
 }
 
@@ -276,8 +282,8 @@ export async function refreshMoodle(env, k, force) {
       const a = await readApi(cfg.token);
       Object.assign(dig, { user: a.user, courses: a.courses, items: a.items, announcements: a.announcements });
       await understand(env, dig, old);
-      const ests = {}; for (const i of (old && old.items) || []) if (i.est && i.file) ests[i.file] = i.est;
-      for (const i of dig.items || []) if (ests[i.file]) i.est = ests[i.file];
+      const ests = {}, byName = {}; for (const i of (old && old.items) || []) if (i.est) { if (i.file) ests[i.file] = i.est; byName[i.course + '|' + (i.nice || i.title)] = i.est; }
+      for (const i of dig.items || []) { const e = ests[i.file] || byName[i.course + '|' + (i.nice || i.title)]; if (e) i.est = e; }
       // API events complete the iCal ones (same deadline may come from both: keep one)
       // events still waiting for you on Moodle (not submitted / not completed) are marked "todo"
       for (const e of a.events) { const same = dig.events.find(x => Math.abs(x.start - e.start) < 60e3 && x.title === e.title); if (same) same.todo = true; else dig.events.push(e); }
