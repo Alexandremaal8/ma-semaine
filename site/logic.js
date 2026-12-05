@@ -145,18 +145,18 @@ const WINTER_PLAN = (() => {
     '2027-01-07': [b1('ana', 'Examen n° 5 (conditions réelles)'), b2('ana', 'Correction examen 5 + Carnet des erreurs'), h3('phy', 'Problem sets · garder la main')],
     '2027-01-08': [b1('ana', 'Examen n° 6 (conditions réelles)'), b2('alg', 'Ancien examen A17'), h3('aicc', 'Problem sets · garder la main')],
     '2027-01-09': [b1('ana', 'Correction examen 6 + points faibles'), b2('alg', 'Ancien examen A16'), h3('ana', 'Carnet des erreurs')],
-    '2027-01-10': [b1('ana', 'Cheat sheet + exos types (léger, veille d’examen)'), B(840, 90, 'ana', 'Carnet des erreurs · dernier passage')],
+    '2027-01-10': [b1('ana', 'Cheat sheet + exos types'), b2('ana', 'Carnet des erreurs + points faibles'), h3('ana', 'Dernier passage (léger)')],
     '2027-01-11': [h3('phy', 'Remise en route (léger)')],
     '2027-01-12': [b1('phy', 'Ancien examen (conditions réelles)'), b2('phy', 'Correction + problem sets ciblés'), h3('alg', 'V/F et QCM des séries')],
     '2027-01-13': [b1('phy', 'Ancien examen (conditions réelles)'), b2('phy', 'Correction + problem sets ciblés'), h3('alg', 'V/F et QCM des séries')],
-    '2027-01-14': [b1('phy', 'Ancien examen (conditions réelles)'), b2('phy', 'Correction + formules (léger, veille d’examen)'), h3('alg', 'V/F et QCM des séries')],
+    '2027-01-14': [b1('phy', 'Ancien examen (conditions réelles)'), b2('phy', 'Correction + formules'), h3('phy', 'Carnet des erreurs · dernier passage (léger)')],
     '2027-01-15': [h3('alg', 'Remise en route (léger)')],
     '2027-01-16': [b1('alg', 'Ancien examen A15 (conditions réelles)'), b2('alg', 'Correction A15 + question ouverte 2026'), h3('aicc', 'Problem sets · garder la main')],
-    '2027-01-17': [b1('alg', 'QR1'), B(840, 90, 'alg', 'Carnet des erreurs (léger, veille d’examen)')],
+    '2027-01-17': [b1('alg', 'QR1'), b2('alg', 'Carnet des erreurs + points faibles'), h3('alg', 'Dernier passage (léger)')],
     '2027-01-18': [h3('aicc', 'Remise en route (léger)')],
     '2027-01-19': [b1('aicc', 'Ancien examen (conditions réelles)'), b2('aicc', 'Correction + problem sets ciblés'), h3('aicc', 'Carnet des erreurs')],
     '2027-01-20': [b1('aicc', 'Ancien examen (conditions réelles)'), b2('aicc', 'Correction + problem sets ciblés'), h3('aicc', 'Carnet des erreurs')],
-    '2027-01-21': [b1('aicc', 'Ancien examen (conditions réelles)'), b2('aicc', 'Correction + fiches (léger, veille d’examen)')]
+    '2027-01-21': [b1('aicc', 'Ancien examen (conditions réelles)'), b2('aicc', 'Correction + fiches'), h3('aicc', 'Carnet des erreurs · dernier passage (léger)')]
   };
 })();
 
@@ -184,7 +184,7 @@ function defaultState() {
   const C = (day, s, e, subj, type, room) => ({ id: uid(), day, start: s, end: e, subj, type, room: room || '' });
   const R = (day, s, e, title, kind, subj) => ({ id: uid(), day, start: s, end: e, title, kind: kind || 'other', subj: subj || '' });
   return {
-    v: 15, semEnd: '2026-12-18', semStart: '2026-09-14', blOrder: 'auto', mode: 'normal', coursesOn: true, since: Date.now(),
+    v: 16, semEnd: '2026-12-18', semStart: '2026-09-14', blOrder: 'auto', mode: 'normal', coursesOn: true, since: Date.now(),
     wake: 390, sleep: 1380, wakeWE: 510, sleepSat: 1440,
     subjects: [
       { id: 'ana', name: 'Analyse I', color: '#C2410C', prio: 3, exam: '', serie: 180, corr: 30 },
@@ -309,6 +309,10 @@ function normalize(s) {
     for (const [d, items] of Object.entries(WINTER_PLAN)) if (!out.dayPlans[d]) out.dayPlans[d] = { from: items[0].at, at: 0, winter: true, items: items.map(x => Object.assign({}, x)) };
     if (!(out.trips || []).some(t => t.from <= '2026-12-21' && t.to >= '2027-01-01')) (out.trips = out.trips || []).push({ id: 'liban', title: 'Liban', from: '2026-12-20', to: '2027-01-02', light: 0 });
   }
+  if ((old.v || 0) < 16) {
+    // v15 → v16: the day before an exam is that subject only (winter days you haven't changed are updated)
+    for (const d of ['2027-01-10', '2027-01-14', '2027-01-17', '2027-01-21']) { const p = (out.dayPlans || {})[d]; if (p && p.winter) p.items = WINTER_PLAN[d].map(x => Object.assign({}, x)); }
+  }
   out.modes = Object.assign({}, clone(MODE_DEFAULTS), out.modes || {});
   for (const k of MODE_ORDER) out.modes[k] = Object.assign({}, MODE_DEFAULTS[k], out.modes[k] || {});
   if (!MODE_ORDER.includes(out.mode)) out.mode = 'normal';
@@ -324,7 +328,7 @@ function normalize(s) {
   const cutoff = iso(addDays(mondayOf(new Date()), -7 * 20));
   for (const k of ['done', 'frozen', 'weekModes', 'autoModes', 'serieDone', 'rolled', 'asked', 'serieEst', 'serieAi', 'serieProg', 'corrMan'])
     if (out[k] && typeof out[k] === 'object') for (const wk of Object.keys(out[k])) if (/^\d{4}-\d{2}-\d{2}$/.test(wk) && wk < cutoff) delete out[k][wk];
-  out.v = 15;
+  out.v = 16;
   return out;
 }
 
@@ -434,6 +438,9 @@ function layoutDay(S, m, weekStart, d) {
   ev.push({ kind: 'stretch', start: wake, end: wake + 5, title: 'Stretching · 5 min', sub: STRETCH[d].name });
   courses.forEach(c => { const su = subjOf(S, c.subj);
     // exercise sessions are when the série gets done: a série block (checkable, counted in the série's time)
+    // the day before an exam: an exercise session (any subject) becomes revision for that exam
+    const eveSu = c.type === 'Exercices' && S.subjects.find(x => x.exam && x.exam === iso(addDays(date, 1)) && x.examReady !== x.exam);
+    if (eveSu) { ev.push({ kind: 'fixed', start: c.start, end: c.end, title: 'Examen de demain · révision (à la place des exos' + (su && su.id !== eveSu.id ? ' de ' + (su.short || su.name) : '') + ')', subj: eveSu.id, fsub: [eveSu.name, c.room].filter(Boolean).join(' · '), cid: c.id, room: c.room || '' }); return; }
     if (c.type === 'Exercices' && su && su.serie && serieOff(S, weekStart, su)) { const p = projOn(S, weekStart, su.id);
       if (p && dIso <= p.to) ev.push({ kind: 'fixed', start: c.start, end: c.end, title: p.title + ' · à la place des exos', subj: c.subj, fsub: [su.name, c.room].filter(Boolean).join(' · '), pid: p.id, cid: c.id, room: c.room || '' });
       else ev.push({ kind: 'course', start: c.start, end: c.end, title: su.name, sub: ['Exercices · pas de série cette semaine', c.room].filter(Boolean).join(' · '), subj: c.subj, ctype: c.type, cid: c.id, room: c.room || '' });
@@ -450,6 +457,7 @@ function layoutDay(S, m, weekStart, d) {
     if (!ss.date || !(ss.end > ss.start)) continue;
     const on = ss.date === dIso || (ss.weekly && dIso > ss.date && dIso <= p.to && dow(fromIso(ss.date)) === d);
     if (!on) continue;
+    if (S.subjects.some(x => x.exam && x.exam === iso(addDays(date, 1)))) continue;   // the day before an exam is for the exam
     // a long session goes around the courses that day (it fills the time between them)
     const busy = ev.filter(e => e.end > ss.start && e.start < ss.end && e.kind !== 'stretch').sort((a, b) => a.start - b.start);
     let t = ss.start; const parts = [];
@@ -783,6 +791,7 @@ function generate(S0, weekStart, now) {
   // assignment helper: fills slots in order from the given budgets (must first, then revision)
   // an exam during the semester within two weeks: every day until it gets some revision for it
   // (the day's last free block, at least), not only the days the séries leave free
+  const examEve = d => { const t = iso(addDays(d, 1)); const su = S.subjects.find(x => x.exam === t && x.examReady !== x.exam); return su ? su.id : null; };
   const soonExam = d => S.subjects.filter(su => su.exam && coursesOnFor(S, mondayOf(fromIso(su.exam))) && fromIso(su.exam) > d && (fromIso(su.exam) - d) / 864e5 <= 14 && su.examReady !== su.exam).map(su => su.id);
   function assignInto(list, mustLeft, carryLeft, revLeft, corrLeft, bl, prep) {
     const lastByDay = {}; const cnt = {}; const revDay = {}, lastSlot = {};
@@ -791,6 +800,9 @@ function generate(S0, weekStart, now) {
     for (let i = 0; i < list.length; i++) {
       const s = list[i];
       let pick = null, kind = null;
+      // the day before an exam belongs to that subject only (your rule)
+      const eve = examEve(s.date); if (eve) { pick = eve; kind = 'rev'; }
+      if (!pick) {
       if (prep) {
         // weekly tasks with a deadline go first, in the first free blocks before their day
         const room = t => t.dayCap ? t.dayCap - (t.used[s.d] || 0) : Infinity;
@@ -859,6 +871,7 @@ function generate(S0, weekStart, now) {
       }
       }
       if (!pick) { const sx = soonExam(s.date).sort((a, b) => subjOf(S, a).exam.localeCompare(subjOf(S, b).exam))[0]; if (sx) { pick = sx; kind = 'rev'; } }
+      }
       if (pick && kind === 'rev') revDay[s.d + pick] = true;
       if (!pick) { s.kind2 = 'ahead'; continue; }
       // (backlog items without a subject are handled above; nothing else to do here)

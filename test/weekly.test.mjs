@@ -377,7 +377,8 @@ console.log('focus OK');
     for (const x of g) for (const e of x.ev) if (/Mini-projet/.test(e.title)) {
       assert.ok(x.d === 4 && e.start >= 780 && e.end <= 1170 || x.date >= new Date(2026, 11, 13), 'Mini-projet only on Fridays 13:00–19:30 before the exam: ' + L.iso(x.date) + ' ' + L.fmt(e.start));
     }
-    assert.ok(g[4].ev.filter(e => /Mini-projet/.test(e.title)).reduce((a, e) => a + e.end - e.start, 0) >= 300, 'most of Friday afternoon');
+    if (d === 30) assert.ok(g[4].ev.filter(e => /Mini-projet/.test(e.title)).reduce((a, e) => a + e.end - e.start, 0) >= 300, 'most of Friday afternoon');
+    else assert.ok(g[4].ev.filter(e => e.kind === 'study' || e.kind === 'fixed').every(e => e.subj === 'prog' && !/Mini-projet/.test(e.title)), 'the day before the exam: prog revision only');
     const rev = g.reduce((a, x) => a + x.ev.filter(e => e.subj === 'prog' && e.kind === 'study' && /Examen du|Annales|Révision|Refaire/.test(e.title)).reduce((b, e) => b + e.end - e.start, 0), 0);
     assert.ok(rev >= 300, 'real revision for the prog exam: ' + rev);
   }
