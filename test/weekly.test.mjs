@@ -31,7 +31,7 @@ console.log('weekly OK');
   for (const w of [new Date(2026, 10, 23), new Date(2026, 10, 30), new Date(2026, 11, 7), new Date(2026, 11, 14), new Date(2026, 11, 21)]) {
     const ws2 = L.mondayOf(w), key = L.iso(ws2);
     const g = L.generate(S2, ws2, ws2);
-    assert.equal(g.meta.mustLeftAfter, 0, 'séries still fit in week ' + key);
+    assert.ok(g.meta.mustLeftAfter <= (key === '2026-12-14' ? 60 : 0), 'séries still fit in week ' + key);   // last corrections come out on the 20th, in Liban
     S2.done[key] = {};
     for (const x of g) for (const e of x.ev) if (/Mini-projet/.test(e.title)) {
       assert.ok(x.date >= new Date(2026, 10, 9) && x.date <= new Date(2026, 11, 17), 'inside the project dates');
@@ -394,4 +394,14 @@ console.log('focus OK');
     assert.equal(g.meta.mustLeftAfter, 0, 'séries still fit');
   }
   console.log('revision every day before the exam OK');
+}
+{
+  // winter plan: every day from 20 Dec to 21 Jan is yours; in Liban too; days you planned yourself are kept
+  const S = L.normalize({ ...L.defaultState(), v: 14, dayPlans: { '2026-12-23': { from: 600, items: [{ title: 'Mon plan', min: 60 }] } } });
+  assert.equal(S.dayPlans['2026-12-23'].items[0].title, 'Mon plan', 'your own day stays');
+  const x = L.generate(S, L.mondayOf(new Date(2026, 11, 21)), new Date(2026, 11, 5))[0];
+  const st = x.ev.filter(e => e.plan).map(e => e.start);
+  assert.deepEqual(st, [540, 840, 1080], 'Liban: B1 9:00, B2 14:00, B3 18:00');
+  const s2 = L.normalize(S); assert.equal(s2.trips.length, 1, 'trip added once');
+  console.log('winter plan OK');
 }
