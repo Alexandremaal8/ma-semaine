@@ -120,7 +120,8 @@ async function handle(req, env) {
     const ids = (await env.KV.get('links:' + k, 'json')) || [];
     let n = 0;
     const same = rec => JSON.stringify(rec.notifications.filter(x => x.at > Date.now())) === JSON.stringify(notifications.filter(x => x.at > Date.now()));
-    for (const id of ids) { const rec = await env.KV.get('sub:' + id, 'json'); if (!rec) continue; n++; if (same(rec)) continue; rec.notifications = notifications; rec.syncedAt = Date.now(); await env.KV.put('sub:' + id, JSON.stringify(rec)); }
+    const paused = !!data.paused;
+    for (const id of ids) { const rec = await env.KV.get('sub:' + id, 'json'); if (!rec) continue; n++; if (same(rec) && !!rec.paused === paused) continue; rec.notifications = paused ? [] : notifications; rec.paused = paused; rec.syncedAt = Date.now(); await env.KV.put('sub:' + id, JSON.stringify(rec)); }
     return json({ ok: true, devices: n });
   }
   if (!validSub(data.subscription)) return json({ error: 'bad subscription' }, 400);
@@ -133,8 +134,10 @@ async function handle(req, env) {
     const notifications = list.slice(0, 500).filter(n => n && Number.isFinite(n.at)).map(n => ({ at: n.at, title: String(n.title || '').slice(0, 120), body: String(n.body || '').slice(0, 240), tag: String(n.tag || '').slice(0, 60) }));
     const prev = await env.KV.get('sub:' + id, 'json');
     const future = l => JSON.stringify(l.filter(x => x.at > Date.now()));
-    if (!prev || JSON.stringify(prev.subscription) !== JSON.stringify(data.subscription) || future(prev.notifications || []) !== future(notifications) || Date.now() - (prev.syncedAt || 0) > 7 * 864e5)
-      await env.KV.put('sub:' + id, JSON.stringify({ subscription: data.subscription, notifications, syncedAt: Date.now() }));
+    // paused: the app is set aside for now; nothing is sent to this phone, Moodle alerts included
+    const paused = !!data.paused;
+    if (!prev || JSON.stringify(prev.subscription) !== JSON.stringify(data.subscription) || future(prev.notifications || []) !== future(notifications) || !!prev.paused !== paused || Date.now() - (prev.syncedAt || 0) > 7 * 864e5)
+      await env.KV.put('sub:' + id, JSON.stringify({ subscription: data.subscription, notifications: paused ? [] : notifications, paused, syncedAt: Date.now() }));
     if (data.backup && typeof data.backup === 'object') await env.KV.put('backup:' + id, JSON.stringify(data.backup).slice(0, 180000));
     const subs = await index(env);
     if (!subs.includes(id)) { subs.push(id); while (subs.length > 20) subs.shift(); await env.KV.put('subs', JSON.stringify(subs)); }
@@ -192,7 +195,7 @@ async function moodleTick(env) {
       if (!fresh.length) continue;
       const ids = (await env.KV.get('links:' + k, 'json')) || [];
       for (const id of ids) {
-        const rec = await env.KV.get('sub:' + id, 'json'); if (!rec) continue;
+        const rec = await env.KV.get('sub:' + id, 'json'); if (!rec || rec.paused) continue;
         // each its own tag: with one shared tag the phone kept only the last of them
         for (const [i, n] of fresh.entries()) { try { await sendPush(env, rec.subscription, { ...n, tag: 'moodle-' + Date.now() + '-' + i }); } catch (e) { } }
       }
@@ -210,7 +213,7 @@ export default {
         try {
           const { heads } = await studySeries(env, k, 2);
           if (!heads || !heads.length) continue;
-          for (const id of (await env.KV.get('links:' + k, 'json')) || []) { const rec = await env.KV.get('sub:' + id, 'json'); if (rec) for (const n of heads) { try { await sendPush(env, rec.subscription, n); } catch (e) { } } }
+          for (const id of (await env.KV.get('links:' + k, 'json')) || []) { const rec = await env.KV.get('sub:' + id, 'json'); if (rec && !rec.paused) for (const n of heads) { try { await sendPush(env, rec.subscription, n); } catch (e) { } } }
         } catch (e) { }
       }
     })());

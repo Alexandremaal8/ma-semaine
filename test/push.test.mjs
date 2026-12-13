@@ -48,3 +48,11 @@ const r3=await (await worker.fetch(new Request('https://w/test',{method:'POST',b
   console.log(good?'dead address handled OK':'DEAD ADDRESS FAIL',JSON.stringify({ok1,ok2,back,fresh:fresh.ok}));
   if(!good) process.exit(1);
 }
+// paused: the server keeps nothing to send to this phone
+{
+  let sent = 0; globalThis.fetch = async () => { sent++; return new Response(null, { status: 201 }); };
+  const sub3 = { ...sub, endpoint: 'https://web.push.apple.com/paused' };
+  const r = await (await worker.fetch(new Request('https://w/sync', { method: 'POST', body: JSON.stringify({ subscription: sub3, paused: true, notifications: [{ at: now + 25 * 60e3, title: 'P', body: 'x' }] }) }), env)).json();
+  let w = []; worker.scheduled({ scheduledTime: now + 25 * 60e3 }, env, { waitUntil: p => w.push(p) }); await Promise.all(w);
+  console.log(r.ok && sent === 0 ? 'paused OK' : 'PAUSED FAIL ' + sent); if (sent) process.exit(1);
+}

@@ -143,7 +143,7 @@ async function syncAll() {
   } else if (state.notif.on && !sub && isPhone()) { lsSet(LS + '-notifBroken', '1'); renderToday(); }
   if (!sub) {
     // this device has no reminders (e.g. your PC): refresh the reminders of your other devices
-    if (syncKey()) { const notifications = L.buildNotifications(state, new Date(), 14); if (onceFor('notifs', notifications, 360)) post('/notifs', { k: syncKey(), notifications }).catch(() => { }); }
+    if (syncKey()) { const notifications = L.buildNotifications(state, new Date(), 14); if (onceFor('notifs', [notifications, !!state.paused], 360)) post('/notifs', { k: syncKey(), notifications, paused: !!state.paused }).catch(() => { }); }
     return;
   }
   try {
@@ -155,8 +155,8 @@ async function syncAll() {
       if (ck.stored === false) lsSet(LS + '-sent-sync', '');
     }
     const notifications = L.buildNotifications(state, new Date(), 14);
-    if (!onceFor('sync', { e: sub.endpoint, notifications, k: syncKey() }, 360)) return;
-    const r = await post('/sync', { subscription: sub.toJSON(), notifications, backup: onceFor('backup', 1, 1440) ? state : undefined, syncKey: syncKey() || undefined });
+    if (!onceFor('sync', { e: sub.endpoint, notifications, k: syncKey(), p: !!state.paused }, 360)) return;
+    const r = await post('/sync', { subscription: sub.toJSON(), notifications, paused: !!state.paused, backup: onceFor('backup', 1, 1440) ? state : undefined, syncKey: syncKey() || undefined });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const rj = await r.clone().json().catch(() => ({})); if (rj.dead) { await renewSub(sub); return; }
     localStorage.setItem(LS + '-sync', JSON.stringify({ t: Date.now(), n: notifications.length }));
@@ -2212,6 +2212,8 @@ function renderSet() {
   else status = `<div class="status"><b>Rappels coupés</b>Reçois un rappel avant tes cours, au début de tes blocs d’étude et avant tes examens.</div><div class="btns"><button type="button" class="btn pri full" data-act="notifOn">Activer les rappels</button></div>`;
   const T = (f, label, sub) => `<label class="row-sw"><span class="bd"><span class="ti">${label}</span>${sub ? `<span class="su">${sub}</span>` : ''}</span><input type="checkbox" class="sw" data-nf="${f}" ${N[f] ? 'checked' : ''}></label>`;
   $('#setBody').innerHTML = `
+    <div class="sec-t">Mettre de côté</div>
+    <div class="group"><div class="status"><b>Pause entre deux semestres</b>Plus aucun rappel ni alerte Moodle, toutes tes données gardées. Un bouton pour reprendre.</div><div class="btns"><button type="button" class="btn" data-act="pauseApp">Mettre l’app en pause</button></div></div>
     <div class="sec-t">Rappels</div>
     <div class="group">${status}
       ${N.on ? `<details class="more"><summary>Choisir mes rappels</summary>
@@ -2317,7 +2319,19 @@ function widgetSheet() {
     <p class="hint" style="margin-top:10px">Le widget affiche ce que tu fais maintenant et la suite. Il se met à jour quand tu ouvres l’app.</p>`);
 }
 
-function renderAll() { renderToday(); if (tab === 'cal') renderCal(); renderWeek(); renderSet(); renderBacklog(); if (tab === 'focus') renderFocus(); if (tab === 'sport') renderSport(); renderFocusBar(); }
+// set aside between semesters: one calm screen instead of the app, every data kept, one tap to come back
+function renderPause() {
+  let el = document.getElementById('pauseScr');
+  if (!state.paused) { if (el) el.remove(); document.body.classList.remove('paused'); return; }
+  if (!el) { el = document.createElement('div'); el.id = 'pauseScr'; document.body.appendChild(el); }
+  document.body.classList.add('paused');
+  el.innerHTML = `<div class="pz"><div class="pz-i">⏸</div><h2>EPFL Calendar est en pause</h2>
+    <p>Depuis le ${esc(fromIso(state.paused.since || todayIso()).toLocaleDateString('fr-CH', { day: 'numeric', month: 'long', year: 'numeric' }))}. Plus aucun rappel ni alerte Moodle.</p>
+    <p>Tout est gardé : matières, séries faites, sport et sa progression, focus, plans, réglages. On la relancera pour le BA2 avec les nouveaux cours.</p>
+    <button type="button" class="btn pri" data-act="unpause">Reprendre l’app</button></div>`;
+}
+function renderAll() {
+  renderPause(); if (state.paused) return; renderToday(); if (tab === 'cal') renderCal(); renderWeek(); renderSet(); renderBacklog(); if (tab === 'focus') renderFocus(); if (tab === 'sport') renderSport(); renderFocusBar(); }
 function showTab(t) {
   tab = t; document.body.dataset.tab = t;
   document.querySelectorAll('.nav button').forEach(b => { if (b.dataset.tab === t) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
@@ -2441,6 +2455,8 @@ document.addEventListener('click', async e => {
     case 'editTrip': editTrip(v); return;
     case 'weekSheet': weekSheet(); return;
     case 'goSet': showTab('set'); return;
+    case 'unpause': state.paused = null; save(); renderAll(); lsSet(LS + '-sent-sync', ''); lsSet(LS + '-sent-notifs', ''); syncAll(); toast('L’app reprend : rappels réactivés.'); return;
+    case 'pauseApp': state.paused = { since: todayIso() }; save(); closeSheet(); renderAll(); lsSet(LS + '-sent-sync', ''); lsSet(LS + '-sent-notifs', ''); syncAll(); return;
     case 'notifFix': enableNotifs(true); return;
     case 'calm': calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + (+v), 1); renderCal(); return;
     case 'calday': calSel = v; keepScroll(renderCal); return;

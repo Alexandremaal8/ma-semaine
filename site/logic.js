@@ -184,7 +184,7 @@ function defaultState() {
   const C = (day, s, e, subj, type, room) => ({ id: uid(), day, start: s, end: e, subj, type, room: room || '' });
   const R = (day, s, e, title, kind, subj) => ({ id: uid(), day, start: s, end: e, title, kind: kind || 'other', subj: subj || '' });
   return {
-    v: 16, semEnd: '2026-12-18', semStart: '2026-09-14', blOrder: 'auto', mode: 'normal', coursesOn: true, since: Date.now(),
+    v: 17, semEnd: '2026-12-18', semStart: '2026-09-14', blOrder: 'auto', mode: 'normal', coursesOn: true, since: Date.now(),
     wake: 390, sleep: 1380, wakeWE: 510, sleepSat: 1440,
     subjects: [
       { id: 'ana', name: 'Analyse I', color: '#C2410C', prio: 3, exam: '', serie: 180, corr: 30 },
@@ -309,6 +309,10 @@ function normalize(s) {
     for (const [d, items] of Object.entries(WINTER_PLAN)) if (!out.dayPlans[d]) out.dayPlans[d] = { from: items[0].at, at: 0, winter: true, items: items.map(x => Object.assign({}, x)) };
     if (!(out.trips || []).some(t => t.from <= '2026-12-21' && t.to >= '2027-01-01')) (out.trips = out.trips || []).push({ id: 'liban', title: 'Liban', from: '2026-12-20', to: '2027-01-02', light: 0 });
   }
+  if ((old.v || 0) < 17) {
+    // v16 → v17: BA1 is over, the app is set aside until the BA2 restart (everything kept)
+    if (!out.paused) out.paused = { since: '2026-12-13' };
+  }
   if ((old.v || 0) < 16) {
     // v15 → v16: the day before an exam is that subject only (winter days you haven't changed are updated)
     for (const d of ['2027-01-10', '2027-01-14', '2027-01-17', '2027-01-21']) { const p = (out.dayPlans || {})[d]; if (p && p.winter) p.items = WINTER_PLAN[d].map(x => Object.assign({}, x)); }
@@ -328,7 +332,7 @@ function normalize(s) {
   const cutoff = iso(addDays(mondayOf(new Date()), -7 * 20));
   for (const k of ['done', 'frozen', 'weekModes', 'autoModes', 'serieDone', 'rolled', 'asked', 'serieEst', 'serieAi', 'serieProg', 'corrMan'])
     if (out[k] && typeof out[k] === 'object') for (const wk of Object.keys(out[k])) if (/^\d{4}-\d{2}-\d{2}$/.test(wk) && wk < cutoff) delete out[k][wk];
-  out.v = 16;
+  out.v = 17;
   return out;
 }
 
@@ -1303,6 +1307,7 @@ function summarize(S, days, weekKey) {
 }
 
 function buildNotifications(S, now, horizonDays) {
+  if (S.paused) return [];   // app set aside (between semesters): no reminders at all
   const N = S.notif || {}; const out = [];
   const nowT = now.getTime(), endT = nowT + (horizonDays || 14) * 864e5;
   let ws = mondayOf(now);
